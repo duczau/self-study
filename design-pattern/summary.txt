@@ -1,0 +1,75 @@
+--------------------------- Creational Design Patterns ------------------------------------------------------------------
+
+1 Singleton design pattern
+	- tránh tạo nhiều object, saving memory (sử dụng cho việc kết nối DB)
+	- mục đích chỉ sử dụng 1 instance cho toàn bộ hệ thống, ko tạo mới khi gọi đến
+	
+2. Factory design pattern( xem thêm factory method và factory abstract)
+	- hide logic create object, 
+		(vd: tạo 1 method trong entity return 1 instance với các điều kiện param mong muốn)
+	- tránh việc tạo new instance và setter lặp lại
+
+3. Builder pattern ( dạng @builder của Lombok)
+	- tránh việc tạo quá nhiều constructor
+	- các method builder return lại chính object đó để tiếp tục gọi các builder method khác
+	- nhìn đỡ rối hơn so với setter hàng loạt
+
+4. Object pool design pattern
+	- tái sử dụng object để giảm thiểu tạo mới object 
+		(ứng dụng nhiều trong lập trình game vì có thể tái sử dụng object tránh tràn bộ nhớ)
+	- vd connection pool (mang ra sử dụng xong trả lại pool)
+	
+---------------------------- Structural Design Patterns -----------------------------------------------------------------
+	
+5. Adapter design pattern (trong spring có ValidatorAdapter của spring-boot-validator) - dạng chuyển đổi có input và output
+	- xử lý nhiều loại input khác nhau trong 1 method tùy type để cho ra các output tương thích.
+		vd: method playMusicFile(file, fileType) => tùy theo type mà có các decoder tương thích xử lý bên trong 
+			implememnt các logic
+	- thông qua 1 interface để access vào 1 interface khác mà không cần gọi trực tiếp, tránh phụ thuộc
+	- Adapter là sự CHUYỂN ĐỔI bên trong method (nó chỉ là chuyển đổi, không phải là xử lý thành các output không liên quan), 
+		và chỉ sử dụng trong cùng layer 
+	- Cho phép các lớp có giao diện không tương thích làm việc với nhau bằng cách 
+			chuyển đổi giao diện của một lớp thành giao diện mà lớp khác mong đợi. 
+	
+6. Facade design pattern
+	- ẩn logic của các service con bằng cách đưa vào 1 method facade - 1 method bên trong nó gọi nhiều service khác nhau 
+		để thực hiện các logic cho outp
+		(vd: save() => trong đó có validate(), có handleLogic(), saveDb())
+		
+7. Composite design pattern (dùng nhiều FE hơn) (trong BE có thể hình dung về Abstract class) 
+	- chia nhỏ 1 class lớn thành nhiều class nhỏ theo dạng hierarchy (các class con có cùng 1 dạng hình thái- có thể dùng chung method abstract)
+	- Cách hoạt động: Tạo một cấu trúc cây, trong đó các đối tượng đơn lẻ (lá) và các nhóm đối tượng (nhánh) 
+		có thể được xử lý giống nhau.
+	Vd:	Một hệ thống quản lý tệp, trong đó tệp và thư mục có thể được xem như các đối tượng tương tự. 
+		Có thể thực hiện các thao tác như "xóa" hoặc "đổi tên" trên cả tệp đơn lẻ và thư mục,
+		vì chúng đều là các thành phần của cấu trúc cây.
+		
+---------------------------- Behavioral Design Patterns -----------------------------------------------------------------
+
+8. Observer design pattern (định nghĩa ra 1 hoặc nhiều object từ 1 object nguồn, 
+	khi trạng thái thay đổi, nguồn sẽ thông báo cho các dependent object và các object đó sẽ tự động update)
+	- ghi log hoặc AOP là ví dụ của pattern này
+	
+9. Strategy design pattern (dùng cho các hành động phức tạp dựa trên behavior khác nhau) - như override 
+	- execute(behavior) {
+		behavior();
+	}
+	
+10. Command design pattern
+	- xử lý qua các lệnh (như ENUM)
+	- xử lý đc multiple request in a single place
+	- request có thể đưa vào queued và xử lý tuần tự
+	
+11. Iterator design pattern : foreach là 1 dạng 
+	- cung cấp cách để lặp qua elements, cung cấp các method cho phép thu thập thông tin của danh sách mà ko thay đổi nó
+
+12. MVC design pattern (modal - view - controller) view -> controller -> modal
+	- 
+
+
+13. Hexagon design pattern ( chia project ra nhiều cạnh)
+	- đơn giản như repo, service, controller
+	- phức tạp thì dạng chia nhỏ thành cách service với API cho các service khác 
+	- có thể nhận biết qua định nghĩa PORT VÀ ADAPTER
+	
+14. Event driven architecture (pub-sub) là 1 architecture tiêu chuẩn cho microservice hiện tại (kafka, rabitMQ, ...) 
