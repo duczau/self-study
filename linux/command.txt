@@ -1,0 +1,247 @@
+## Notes
+
+---
+
+## SYSTEM ACCESS AND FILE SYSTEM
+
+```bash
+custom text by awk: (viết liền lại)
+awk -F:
+'BEGIN
+{printf("%20s %5s %10s %10s \n" ,"field1", "field2", "field3", "field4")}
+{printf("%20s %5s %10s %10s \n", $1, $2, $3, $4, "\n")}'
+/etc/passwd
+```
+
+```
+🚙 ls - l: long listing format
+	 i: inode
+	 n: name
+	 t: last modify file time
+	 h: human readable - for size
+	 r: reverse sort
+
+🚙 Linux file type:
+	1. - : regular file
+	2. d : directory
+	3. l : link
+	4. c : special file or device file
+	5. s : socket
+	6. p : named pipe
+	7. b : block device
+
+🚙 Finding file and directory
+	find (. or / or directory) -name "name" (ex: find / -name "os-realease")
+	locate os-realease (if locate command not found -
+		install theo lệnh để cài
+			mlocate(merging locate, dạng công cụ ổn định có sẵn trên nhiều hệ thống)
+			hoặc
+			plocate(parallel locate, bản hiện đại hơn, dùng cấu trúc tùm kiếm bằng binary search, đang dần thay thế trên các hệ thống debian, ubuntu, fedora))
+
+	(find sẽ load toàn bộ file mỗi lần gọi nên nó bị chậm, locate đưa các file vào database của nó để search nhanh hơn - nhược điểm là cần phải gọi lệnh sudo updatedb để update file mới tạo)
+
+🚙 Wildcard
+	* : represent for zero or more characters
+	? : represent a single character
+	[] : represent a range of characters (ls abc[12] - tìm tất cả file tên là abc1 hoặc abc2)
+	{1..9}: vd touch abc{1..9}.txt (sẽ tạo 9 file abc1.txt ... abc9.txt)
+
+🚙 Soft and hard links (link like a shortcut)
+	- không thể tạo soft or hard link với cùng tên trong cùng 1 folder với file gốc
+	- hard link và file gốc sẽ có cùng inode, trong khi inode của soft link khác với file gốc, soft link trỏ đến file gốc, hard link và file gốc trỏ đến inode
+	- hard link chỉ chạy trên cùng 1 phân vùng ổ cứng, (nếu hard link nằm ở ổ khác thì sẽ xảy ra lỗi Invalid cross-device link)
+
+	inode: là pointer hoặc number của 1 file trên hard disk (có ít nhất 1 file link đến inode này, nếu ko có file nào thì inode sẽ bị xóa, tương ứng file đó bị xóa hoàn toàn)
+
+	soft link: link will be removed if file is removed or renamed
+
+	hard link: deteling renaming or moving the original file will not affect the hard link (sửa file gốc thì cả 2 vẫn thay đổi giống nhau)
+
+```
+
+LINUX FUNDAMENTALS
+🚙 File permission
+There are 3 type of permission:
+r - read (4)
+w - write (2)
+x - execute (1)
+--- : no permission (0)
+Each permission can be controlled at three levels:
+u - user=yourself
+g - group=can be people in the same project
+o - other=everyone on the system
+File or directory permission can be displayed by ls -l
+-rwxrwxrwx : each 3 permission represent for a level u-g-o
+
+```
+	chmod ug-w abc : remove permission write for user and group of file abc (+ to add, - to remove)
+	chmod a-w abc : remove permission write for all user
+
+🚙 File ownership (chown: change own, chgrp: change group ownership of a file)
+	chown <user/root> <dir/file>
+
+🚙 ACL: access control list(top layer or additional layer run on top permission - là 1 dạng cung cấp permission cho user riêng biệt và không muốn đưa user đó vào group, chỉ là cấp quyền cho 1 user đó thôi)
+	note: w permission not allow remove file
+
+	setfacl -m u:user:rwx /path/to/file   : Add permission for user
+	setfacl -Rm g:group:rw /path/to/file  : Add permission for group to all inherit file
+			-b /path/to/file : remove all to default
+			-x u:user /path/to/file : remove a specific user
+
+🚙 Adding text to file, Input output redirect (> >> < stdin sdtout stderr )
+	echo "a" > /path/file : ghi đè nội dung file
+	echo "aa" >> /path/file : ghi thêm nội dung vào cuối file
+	ls -l /root 2> err.txt (nếu lệnh trên lỗi - không truy cập đc folder root thì lỗi sẽ lưu vào file err.txt)
+		bất kỳ lỗi nào xảy ra sẽ lưu vào file, còn ko phải lỗi thì ko lưu
+
+🚙 Standard output to a file(tee command - used to store abnd view(both of the same time) output of any command)
+	echo 11 | tee info.txt
+	echo 22 | tee -a info.txt (add 22 in last line of file)
+
+🚙 Pipes (connect output of one command directly to input of another command) ký hiệu : |
+	vd: echo abc | grep a
+		ifconfig | grep 10
+
+🚙 File maintenance commands(cp, rm, mv, mkdir,chown, chgrp)
+🚙 File display commands(cat, more, less, head, tail)
+	head -2 <filename> (view 2 first line)
+	tail -2 <filename> (view 2 last line)
+
+🚙 Filter text commands(cut, awk, grep and egrep, sort, uniq, wc)
+	cut: hiển thị character theo thứ tự
+		cut -c2,4 acc.txt - pick and chose character at position
+		cut -c2-4 acc.txt - pick and chose range character
+		cut -c2-4,5-6 acc.txt
+		cut -b2-4 acc.txt - list by byte size
+		cut -d: -f 3 /etc/passwd  - chia tách các text thành các column by : (d for delimiter), hiển thị cột thứ 3
+	awk: chọn được các từ riêng biệt, đưa vào các biến $1, $2...
+		awk '{print $2}' <filename> - HIển thị từ thứ 2, $0 là hiển thị toàn bộ dòng
+		awk '{print $NF}' <filename> - Hiển thị last field output (NF : number field)
+		awk '{print NF}' <filename> - Hiển thị tổng số field mỗi dòng
+		awk '/colo/ {print}' a.txt - tìm và in ra dòng có chứa ký tự colo
+		awk -F: '{print $2}' <filename> - tách các cột bằng dấu : (F - field separator), lấy cột 2
+		echo "Hi Tom" | awk '$2="adam'; print $0' - hiển thị Hi adam (replace word)
+		awk 'length($0) > 90 ' /etc/passwd - Hiển thị những dòng có length > 90
+		cat a.txt | awk '{if ($3 == 1000) print $0}' - nếu field s3 có giá trị bằng 1000 thì in ra field
+	grep: global regular expression print (print line match pattern)
+		grep duc /etc/passwd
+		grep -c duc /etc/passwd: count số dòng tìm thấy
+		grep -i duc /etc/passwd: ignore case sensitive
+			 -n 				: display dòng số mấy chứa ký tự tìm + content
+			 -v					: display tất cả trừ các dòng chứa keyword
+	egrep: filter nhiều keyword, OR
+		egrep "11|00" a.txt - filter line chứa 11 hoặc 00
+	sort/uniq:
+		sort -r <file>: sort desc
+		sort -k2 <file>: sort theo field 2
+		uniq file: remove duplicate, nhưng không remove nếu chúng ko ở cạnh nhau(vì vậy cần sort trước)
+		sort file | uniq -c : -c để đếm xem nó xuất hiện bao nhiêu lần
+	wc: word count
+
+🚙 Compare file (diff, cmp)
+🚙 Compress and uncompress (tar, gzip, gunzip)
+	tar: gộp nhiều file thành 1 - không giảm kích thước, thường kết hợp vs các dạng nén như gzip, bzip
+		tar cvf <name.tar> <directory>: gộp
+		tar xvf <name.tar>: untar, cần move file to directory muốn untar
+		gzip <file.tar>: zip
+		gzip -d <filename>: unzip
+🚙 truncate file to fixed byte
+	truncate -s <size_by_byte> <file> : fixed byte of file, nếu size lớn hơn size cũ thì nó sẽ thêm ký tự vào
+
+🚙 combining and splitting files
+	split -l 1 acc.txt spl: tách file acc.txt ra theo số line mỗi file là 1, tên file là spl...
+🚙 Executing multiple command: sử dụng dấu ; để phân các lệnh, thực hiện tuần tự
+
+```
+
+SYSTEM ADMINISTRATION
+🚙 sed command (stream editor - replace string in a file, )
+sed 's/abc/def/g' <file> : replace abc to def (g là thay thế toàn bộ những chỗ có abc trong mỗi dòng, nếu ko có g thì chỉ replace từ đầu tiên tìm đc ở mỗi dòng), lệnh chỉ thay đổi output, không đổi trong file gốc
+sed -i 's/abc/def/g' <file> : chỉnh sửa trong file gốc (-i là insert)
+sed     '/abc/d' <file> : xóa những dòng có chữ abc
+'/^$/d'			: xóa những dòng trống
+'2,3d'			: xóa dòng thứ 2, 3
+'s/\t/ /'		: replace đoạn có dấu tab(\t) thành dấu space ('s/ /\t/' - đổi space to tab)
+'2!s/ /\t/'		: đổi space to tab ngoại trừ dòng thứ 2
+-n 2,4p 			: chỉ hiện thị dòng 2 đến 4
+2,4d			: hiển thị toàn bộ trừ dòng 2 đến 4
+
+```
+🚙 User account Management(useradd, groupadd, usermod, userdel, groupdel) - 1 user chỉ có 1 primary group, và có thể tham gia là supplementary cho nhiều group, 1 group có thể có nhiều user sử dụng group đó là primary group
+	Những gì primary làm được thì supplementary cũng làm được, chỉ khác thông tin sở hữu khi user tạo, để chỉ cấp phép cho 1 vài user trong group được quyền tương tác file có thể dùng setfacl
+
+	useradd -g groupname -s /bin/bash -c "description" -m -d /home/abc abc:
+			-g: add thành primary user của group
+			-c: đặt shell environment (default là bin/sh -trong /etc/default/useradd)
+			-m: tạo thư mục home nếu chưa có
+			-d: đặt đường dẫn thư mục home (default là home/username)
+			-r(--system): tạo tk hệ thống (tk ko thể login)
+	passwd <user>: sau khi tạo user thì phải đổi pass nếu muốn truy cập user đó
+			-l user : khóa user (thêm ! vào trước pass)
+			-u		: unlock
+			-d 		: xóa pass (login ko cần pass)
+			-S		: status
+	su <user> : đổi user in terminal
+	groupadd groupname
+	groupdel groupname
+	userdel -r username: -r sẽ xóa cả home directory
+	usermod -aG grName1,gr2 userName: thêm user supplementary group cho user (usermod có thể thay đổi thông tin của user, trừ pass)
+			-a : append, là để giữ lại các nhóm hiện có, nếu không sẽ bị ghi đè mất
+			-G : gán các nhóm phụ
+	usermod -g grName userName: change primary group
+	newgrp [group] : đổi tạm primary group trong session đó
+	.....
+	getent passwd <user> : rút gọn của cat /etc/passwd | grep <user>
+	getent group <gr>
+
+	trong file
+		/etc/login.defs : thông tin các giá trị mặc định khi tạo và sửa user
+		/etc/passwd: ductest:x:1001:1000:user duc test:/home/ductest:/bin/bash
+			username : pass(x - đại diện pass lưu shadow) : UID : GID : GECOS field : home dir : shell dir
+		/etc/shadow: ductest:$y$j9T$PTk9qtigHDGsUEFBypOn60$oPQtpl9eZIzurXqsyjlijrsWGYCDnUalTXXAdMg2cl5:20188:0:99999:7:::
+			user : encrypt pass : last changed : min : max : warn : inactive : expire : reserved
+				encrypt pass($6$..): ! nếu bị khóa (!$6$.. có thể unlock, ! vô hiệu hoàn toàn), * nếu ko thể login(*)
+							! : user không thể login nhưng vẫn có thể chạy script, cronjob, ssh(vì ssh chạy qua khóa pri/pub vào thẳng shell nên nếu muốn không cho ssh thì phải đổi shell của user sang /usr/sbin/nologin hoặc cấu hình sshd - DenyUsers)
+							* : pass invalid, user không thể login, thường dùng cho tk hệ thống(nobody, syslog)
+				last changed: count day from 1/1/1970
+				min: số ngày tối thiểu phải chờ trước khi đổi pass lại
+				max: số ngày tối đa pass có hiệu lực
+				warn: số ngày trước khi hết hạn cảnh báo user
+				inactive: số ngày sau khi pass hết hạn -> khóa tk
+				expire: số ngày tk hết hạn hoàn toàn (từ 1/1/1970)
+				reserved: để trống, mục đích khác
+		/etc/sudoers: <user_or_group>  <host>=(<runas_user>:<runas_group>) <command>
+			%sudo    ALL=(ALL:ALL) ALL
+				%sudo: tất cả user trong group sudo
+				ALL: từ bất kỳ host nào
+				(ALL:ALL): có thể sudo thành bất kỳ user (ALL) và bất kỳ group (ALL)
+				ALL: được chạy bất kỳ command nào
+
+	chage(change age): command edit password time per user
+	chage [-d lastdays] [-m mindays] [-M maxdays] [-W warndays] [-I inactive] [-E expiredate] user
+
+🚙 Monitor user (who, last, w, id)
+	dmidecode: đọc thông tin hardware
+	who -H : thông tin đăng nhập (-H hiện tiêu đề cột)
+🚙 Broadcast, chat to user (wall, write)
+🚙 Linux Directory service - Account authentication (quản lý danh tính (identity) và xác thực (authentication) trong môi trường mạng, doanh nghiệp)
+	LDAP: Lightweight Directory Access Protocol - giao thức truy vấn và sửa thông tin user
+	OpenLDAP:
+		Phần mềm mã nguồn mở cài trên Linux để tạo directory server theo chuẩn LDAP, thay thế mã nguồn mở của Active Directory, dùng khi không cần những tính năng Windows-specific.
+	Active Directory: dịch vụ directory của Microsoft. (LDAP + Kerberos + Microsoft extensions)
+	IDM(Identity Management) - FreeIPA :giống OpenLDAP nhưng bản của RedHat xịn hơn (gồm LDAP + Kerberos + CA),ko phải opensource
+	Winbind: dùng trong Linux để communicate với Window qua Samba
+	Kerberos là một giao thức xác thực mạng (authentication protocol), được thiết kế để xác minh danh tính người dùng trên mạng một cách bảo mật và không cần truyền mật khẩu nhiều lần, xác thực sử dụng vé (ticket - Không gửi mật khẩu qua mạng, mà xác thực bằng cách cấp ticket.) thay cho mật khẩu
+
+🚙 System Utility commands
+	date
+	uptime: thời gian hoạt động, bao nhiêu user đã login, load average (average num of job in system run queue for 1,5,15 mins)
+	hostname:
+	uname
+	which : tìm vị trí file thực thi của lệnh
+	cal: lịch(cài riêng, xem lịch trực quan)
+	bc(binary calculator)
+
+🚙 Processes and Jobs
+
+```
