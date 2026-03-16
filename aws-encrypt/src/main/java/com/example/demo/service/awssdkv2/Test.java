@@ -1,8 +1,17 @@
 package com.example.demo.service.awssdkv2;
+
 import com.amazonaws.encryptionsdk.AwsCrypto;
 import com.amazonaws.encryptionsdk.CommitmentPolicy;
 import com.amazonaws.encryptionsdk.CryptoAlgorithm;
 import com.amazonaws.encryptionsdk.CryptoResult;
+import com.amazonaws.encryptionsdk.caching.CachingCryptoMaterialsManager;
+import com.amazonaws.encryptionsdk.caching.LocalCryptoMaterialsCache;
+import com.amazonaws.encryptionsdk.kmssdkv2.KmsMasterKey;
+import com.amazonaws.encryptionsdk.kmssdkv2.KmsMasterKeyProvider;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import software.amazon.awssdk.services.sts.StsClient;
+import software.amazon.awssdk.services.sts.auth.StsAssumeRoleCredentialsProvider;
+import software.amazon.awssdk.services.sts.model.AssumeRoleRequest;
 import software.amazon.cryptography.materialproviders.IKeyring;
 import software.amazon.cryptography.materialproviders.MaterialProviders;
 import software.amazon.cryptography.materialproviders.model.CreateAwsKmsKeyringInput;
@@ -14,37 +23,57 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 public class Test {
-    
+    // ── Cache config ──────────────────────────────────────────────
+    private static final int CACHE_CAPACITY = 100;
+    private static final long MAX_AGE_MS = TimeUnit.MINUTES.toMillis(5); // data key sống tối đa 5 phút
+    private static final long MAX_MESSAGES = 1000L;                        // tối đa 1000 message / data key
+    private static final long MAX_BYTES = 256L * 1024 * 1024;           // tối đa 256 MB / data key
+
+    // ── CachingCMM — khởi tạo lazy, giữ nguyên suốt vòng đời app ──
+    private static volatile CachingCryptoMaterialsManager cachingCmm;
+    private static volatile AwsCrypto awsCryptoCached;
+
+
     // --- Demo ---
     public static void main(String[] args) throws Exception {
-        String keyArn = "arn....";
+        String keyArn = "arn:aws:kms:...";
         String region = "ap-southeast-1";
+        String assumeRole = "ap-southeast-1";
         Map<String, String> ctx = Collections.singletonMap("purpose", "user-data-encryption");
 
-        String encrypted = encrypt(keyArn, region, "Hello, World!".getBytes(StandardCharsets.UTF_8), ctx);
-        System.out.println("Encrypted (Base64): " + encrypted);
-
-        byte[] decrypted = decrypt(keyArn, region, encrypted, ctx);
-        System.out.println("Decrypted: " + new String(decrypted, StandardCharsets.UTF_8));
-
-        AwsEsdkHeaderParser.printHeader(AwsEsdkHeaderParser.parseHeader(encrypted));
+//        String encrypted = encrypt(keyArn, region, "Hello, World!".getBytes(StandardCharsets.UTF_8), ctx);
+//        System.out.println("Encrypted (Base64): " + encrypted);
+//
+//        byte[] decrypted = decrypt(keyArn, region, encrypted, ctx);
+//        System.out.println("Decrypted: " + new String(decrypted, StandardCharsets.UTF_8));
+//
+//        AwsEsdkHeaderParser.printHeader(AwsEsdkHeaderParser.parseHeader(encrypted));
         // System.out.println("Header: " + new String(decrypted, StandardCharsets.UTF_8));
+
+        String encText = encryptWithCache(keyArn, region, null, "Mã hóa DEK bằng KMS CMK (envelope)".getBytes(StandardCharsets.UTF_8), ctx);
+        System.out.println(encText);
+
+        byte[] decText = decryptWithCache(keyArn, region, null,
+                encText
+                , ctx);
+        System.out.println(new String(decText, StandardCharsets.UTF_8));
     }
 
     /**
      * Mã hóa AES-256-GCM với envelope encryption sử dụng AWS Encryption SDK v3.
-     *
+     * <p>
      * SDK tự động xử lý:
-     *   - Sinh DEK (Data Encryption Key) ngẫu nhiên
-     *   - Mã hóa DEK bằng KMS CMK (envelope)
-     *   - AES-256-GCM + HKDF key derivation + key commitment
-     *   - Đóng gói header + encryptedDEK + ciphertext thành 1 message
+     * - Sinh DEK (Data Encryption Key) ngẫu nhiên
+     * - Mã hóa DEK bằng KMS CMK (envelope)
+     * - AES-256-GCM + HKDF key derivation + key commitment
+     * - Đóng gói header + encryptedDEK + ciphertext thành 1 message
      *
-     * @param keyArn   KMS Key ARN
-     * @param region   AWS Region (vd: "ap-southeast-1")
-     * @param plaintext dữ liệu cần mã hóa
+     * @param keyArn            KMS Key ARN
+     * @param region            AWS Region (vd: "ap-southeast-1")
+     * @param plaintext         dữ liệu cần mã hóa
      * @param encryptionContext metadata gắn kèm (AAD), không bí mật nhưng bắt buộc khi decrypt
      * @return Base64-encoded encrypted message (header + encrypted DEK + ciphertext)
      */
@@ -127,4 +156,129 @@ public class Test {
         return result.getResult();
     }
 
+    public static String encryptWithCache(String keyArn,
+                                          String region,
+                                          String assumeRoleArn,
+                                          byte[] plaintext,
+                                          Map<String, String> encryptionContext) {
+        CachingCryptoMaterialsManager cmm = getCachingCmm(keyArn, region, assumeRoleArn);
+
+        CryptoResult<byte[], ?> result =
+                getAwsCryptoCached().encryptData(cmm, plaintext, encryptionContext);
+
+        return Base64.getEncoder().encodeToString(result.getResult());
+    }
+
+    public static byte[] decryptWithCache(String keyArn,
+                                          String region,
+                                          String assumeRoleArn,
+                                          String base64Ciphertext,
+                                          Map<String, String> encryptionContext) {
+        byte[] encryptedMessage = Base64.getDecoder().decode(base64Ciphertext);
+
+        CachingCryptoMaterialsManager cmm = getCachingCmm(keyArn, region, assumeRoleArn);
+
+        CryptoResult<byte[], ?> result =
+                getAwsCryptoCached().decryptData(cmm, encryptedMessage);
+
+        // Verify encryptionContext thủ công — CMM legacy không tự verify khi decrypt
+        verifyEncryptionContext(result.getEncryptionContext(), encryptionContext);
+
+        return result.getResult();
+    }
+
+    /**
+     * Double-checked locking — khởi tạo CachingCMM 1 lần duy nhất, thread-safe.
+     * Nếu app cần nhiều keyArn khác nhau, đổi thành Map<String, CachingCMM>.
+     */
+    private static CachingCryptoMaterialsManager getCachingCmm(String keyArn,
+                                                               String region,
+                                                               String assumeRoleArn) {
+        if (cachingCmm == null) {
+            synchronized (Test.class) {
+                if (cachingCmm == null) {
+                    KmsClient kmsClient = buildKmsClient(region, assumeRoleArn);
+
+                    KmsMasterKeyProvider masterKeyProvider = KmsMasterKeyProvider.builder()
+                            .customRegionalClientSupplier(r -> kmsClient)
+                            .buildStrict(keyArn); // strict: chỉ chấp nhận đúng keyArn này
+
+                    cachingCmm = CachingCryptoMaterialsManager.newBuilder()
+                            .withMasterKeyProvider(masterKeyProvider)
+                            .withCache(new LocalCryptoMaterialsCache(CACHE_CAPACITY))
+                            .withMaxAge(MAX_AGE_MS, TimeUnit.MILLISECONDS)
+                            .withMessageUseLimit(MAX_MESSAGES)
+                            .withByteUseLimit(MAX_BYTES)
+                            .build();
+                }
+            }
+        }
+        return cachingCmm;
+    }
+
+    private static AwsCrypto getAwsCryptoCached() {
+        if (awsCryptoCached == null) {
+            synchronized (Test.class) {
+                if (awsCryptoCached == null) {
+                    awsCryptoCached = AwsCrypto.builder()
+                            .withCommitmentPolicy(CommitmentPolicy.RequireEncryptRequireDecrypt)
+                            .build();
+                }
+            }
+        }
+        return awsCryptoCached;
+    }
+
+    /**
+     * Tạo KMS client với credentials phù hợp.
+     * Nếu assumeRoleArn != null → dùng StsAssumeRoleCredentialsProvider (tự refresh khi hết hạn).
+     * Nếu null → dùng DefaultCredentialsProvider (EC2 instance profile / env vars / ~/.aws).
+     */
+    private static KmsClient buildKmsClient(String region, String assumeRoleArn) {
+        if (assumeRoleArn == null || assumeRoleArn.trim().isEmpty()) {
+            return KmsClient.builder()
+                    .region(Region.of(region))
+                    .credentialsProvider(DefaultCredentialsProvider.create())
+                    .build();
+        }
+
+        StsClient stsClient = StsClient.builder()
+                .region(Region.of(region))
+                .credentialsProvider(DefaultCredentialsProvider.create())
+                .build();
+
+        StsAssumeRoleCredentialsProvider roleCredentials =
+                StsAssumeRoleCredentialsProvider.builder()
+                        .stsClient(stsClient)
+                        .refreshRequest(AssumeRoleRequest.builder()
+                                .roleArn(assumeRoleArn)
+                                .roleSessionName("kms-cache-session")
+                                .durationSeconds(3600) // tự refresh trước khi hết hạn
+                                .build())
+                        .build();
+
+        return KmsClient.builder()
+                .region(Region.of(region))
+                .credentialsProvider(roleCredentials)
+                .build();
+    }
+
+    /**
+     * Verify encryptionContext: mọi key-value trong expectedContext
+     * phải tồn tại và khớp trong actualContext của message.
+     */
+    private static void verifyEncryptionContext(Map<String, String> actualContext,
+                                                Map<String, String> expectedContext) {
+        if (expectedContext == null || expectedContext.isEmpty()) return;
+
+        for (Map.Entry<String, String> entry : expectedContext.entrySet()) {
+            String actualValue = actualContext.get(entry.getKey());
+            if (!entry.getValue().equals(actualValue)) {
+                throw new SecurityException(
+                        "Encryption context mismatch! key='" + entry.getKey() +
+                                "' expected='" + entry.getValue() +
+                                "' actual='" + actualValue + "'");
+            }
+        }
+    }
 }
