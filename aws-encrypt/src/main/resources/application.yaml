@@ -1,6 +1,64 @@
+# =====================
+# Base config (chung)
+# =====================
+spring:
+  application:
+    name: my-app
 server:
   port: 8081
 
+---
+# =====================
+# DEV profile
+# =====================
 spring:
-  application:
-    name: demo
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:mysql://localhost:3306/mydb_dev
+    username: dev_user
+    password: dev_pass
+  jpa:
+    show-sql: true
+logging:
+  level:
+    root: DEBUG
+aws:
+  pass: 213
+
+---
+# =====================
+# STG profile
+# =====================
+spring:
+  config:
+    activate:
+      on-profile: stg
+  datasource:
+    url: jdbc:mysql://stg-db:3306/mydb_stg
+    username: stg_user
+    password: stg_pass
+logging:
+  level:
+    root: INFO
+
+---
+# =====================
+# PRD profile
+# =====================
+spring:
+  config:
+    activate:
+      on-profile: prd
+  datasource:
+    url: jdbc:mysql://prd-db:3306/mydb_prd
+    username: prd_user
+    password: prd_pass
+  jpa:
+    show-sql: false
+logging:
+  level:
+    root: INFO
+zzzz:
+  xinchao: cacban
